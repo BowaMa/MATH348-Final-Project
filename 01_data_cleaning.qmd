@@ -1,0 +1,17 @@
+---
+title: "Data Import and Cleaning"
+author: "Bowa and Sarah"
+format: html
+editor: visual
+---
+
+```{r}
+library(tidyverse)
+library(readxl)
+
+fashion_data <- read_excel("../data/fashion_data_2018_2022.xls")
+```
+
+```{r}
+glimpse(fashion_data)
+```
