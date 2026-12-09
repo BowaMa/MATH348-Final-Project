@@ -1,0 +1,177 @@
+---
+title: "Predicting Fashion Sales - Model Exploration"
+author: "Mengyu Ma"
+format: html
+editor: visual
+---
+
+1.  Data Import
+
+    We will use the fashion dataset to predict sales count based on product characteristics.
+
+```{r}
+library(tidyverse)
+library(tidymodels)
+
+fashion_data <- read_csv(
+  "../fashion_data_2018_2022(fashion_data_2018_2022).csv"
+)
+
+glimpse(fashion_data)
+```
+
+2.  Predictor Selection
+
+    We select product characteristics that are expected to be available before sales occur. We exclude reviews, ratings, and stock information to avoid potential data leakage. Brand is also excluded because all products are labeled as ZARA. We assume that discount and the planned sales month are known in advance.
+
+```{r}
+model_data <- fashion_data |>
+  select(sales_count, gender, category, pattern,
+         color, age_group, season, price, material,
+         discount, month_of_sale, year_of_sale)
+
+glimpse(model_data)
+```
+
+3.  Training and test split
+
+    We use data from 2018 to 2021 for training and data from 2022 for testing. A time-based split better represents how we would predict future sales.
+
+```{r}
+train_data <- model_data |>
+  filter(year_of_sale < 2022) |>
+  select(-year_of_sale)
+
+test_data <- model_data |>
+  filter(year_of_sale == 2022) |>
+  select(-year_of_sale)
+
+dim(train_data)
+dim(test_data)
+```
+
+4.  Baseline Model
+
+    Our baseline predicts the average sales count from the training data.
+
+```{r}
+baseline_mean <- mean(train_data$sales_count)
+
+baseline_rmse <- train_data |>
+  mutate(.pred = baseline_mean) |>
+  rmse(truth = sales_count, estimate = .pred)
+```
+
+5.  Linear Regression
+
+    We use linear regression as a simple model to examine the relationship between product characteristics and sales count.
+
+```{r}
+lm_model <- linear_reg() |>
+  set_engine("lm") |>
+  set_mode("regression")
+
+lm_fit <- lm_model |>
+  fit(sales_count ~ ., data = train_data)
+
+lm_rmse <- predict(lm_fit, train_data) |>
+  bind_cols(train_data) |>
+  rmse(truth = sales_count, estimate = .pred)
+```
+
+6.  Random Forest
+
+    We use random forest to capture nonlinear relationships and interactions between predictors.
+
+```{r}
+set.seed(171)
+
+rf_model <- rand_forest(trees = 500, mtry = 3) |>
+  set_engine("ranger") |>
+  set_mode("regression")
+
+rf_fit <- rf_model |>
+  fit(sales_count ~ ., data = train_data)
+
+rf_rmse <- predict(rf_fit, train_data) |>
+  bind_cols(train_data) |>
+  rmse(truth = sales_count, estimate = .pred)
+```
+
+7.  Cross-Validation
+
+    We use time-based cross-validation to compare the models while preserving the chronological order of the data.
+
+```{r}
+fashion_folds <- rolling_origin(
+  train_data,
+  initial = 132,
+  assess = 132,
+  cumulative = TRUE,
+  skip = 131
+)
+
+baseline_cv <- map_dfr(fashion_folds$splits, function(split) {
+  training <- analysis(split)
+  validation <- assessment(split)
+  
+  validation |>
+    mutate(.pred = mean(training$sales_count)) |>
+    rmse(truth = sales_count, estimate = .pred)
+})
+
+lm_cv <- lm_model |>
+  fit_resamples(
+    sales_count ~ .,
+    resamples = fashion_folds,
+    metrics = metric_set(rmse)
+  )
+
+set.seed(171)
+
+rf_cv <- rf_model |>
+  fit_resamples(
+    sales_count ~ .,
+    resamples = fashion_folds,
+    metrics = metric_set(rmse)
+  )
+```
+
+8.  Model Comparison
+
+    The initial random forest model has a much lower training RMSE than cross-validation RMSE, suggesting possible overfitting. We tune the model parameters to see whether it can generalize better to unseen data.
+
+```{r}
+model_results <- tibble(
+  Model = c("Baseline", "Linear Regression", "Random Forest"),
+  Training_RMSE = c(
+    baseline_rmse$.estimate,
+    lm_rmse$.estimate,
+    rf_rmse$.estimate
+  ),
+  CV_RMSE = c(
+    mean(baseline_cv$.estimate),
+    collect_metrics(lm_cv)$mean,
+    collect_metrics(rf_cv)$mean
+  )
+)
+
+model_results
+```
+
+```{r}
+model_results |>
+  ggplot(aes(x = Model, y = CV_RMSE, fill = Model)) +
+  geom_col() +
+  labs(
+    title = "Model Performance Comparison",
+    x = "Model",
+    y = "Cross-validation RMSE"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+9.  Model Selection
+
+    Although random forest performed well on the training data, its performance decreased during cross-validation, suggesting overfitting. Linear regression had the highest cross-validation RMSE, while the baseline model had the lowest. This suggests that the selected product characteristics may not be strong predictors of sales count. Therefore, we select the baseline model for our final evaluation.

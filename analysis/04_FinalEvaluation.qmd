@@ -1,0 +1,42 @@
+---
+title: "Predicting Fashion Sales - Final Evaluation"
+author: "Mengyu Ma"
+format: html
+editor: visual
+---
+
+```{r}
+library(tidyverse)
+library(tidymodels)
+
+fashion_data <- read_csv(
+  "../fashion_data_2018_2022(fashion_data_2018_2022).csv"
+)
+
+train_data <- fashion_data |>
+  filter(year_of_sale < 2022)
+
+test_data <- fashion_data |>
+  filter(year_of_sale == 2022)
+```
+
+## Final Model Evaluation
+
+Based on our cross-validation results, we selected the baseline model because it had the lowest validation RMSE. We now evaluate its performance using the 2022 test data.
+
+```{r}
+baseline_mean <- mean(train_data$sales_count)
+
+final_predictions <- test_data |>
+  mutate(.pred = baseline_mean)
+
+final_rmse <- final_predictions |>
+  rmse(truth = sales_count, estimate = .pred)
+
+baseline_mean
+final_rmse
+```
+
+## Conclusion
+
+The final baseline model predicts a sales count of 265.88 and has a test RMSE of 136.69. The test RMSE is close to the cross-validation RMSE, suggesting that the model performs relatively consistently on unseen data. However, the prediction error is still fairly large. Overall, our results suggest that the selected product characteristics have limited predictive power. Future research could include additional variables, such as marketing activities and customer demand, to improve sales predictions.
