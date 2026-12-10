@@ -1,0 +1,120 @@
+---
+title: "Exploratory Analysis"
+format: html
+editor: visual
+---
+
+```{r}
+library(tidyverse)
+library(janitor)
+library(tidymodels)
+library(ggplot2)
+library(lubridate)
+```
+
+```{r}
+fashion_data <- read_csv(
+  "../fashion_data_2018_2022(fashion_data_2018_2022).csv"
+)
+```
+
+```{r}
+#Checking for Duplicates
+fashion_data|>
+  summarise(across(everything(), ~sum(is.na(.))))
+
+#checking for identical rows
+sum(duplicated(fashion_data))
+```
+
+The data itself is looks very clean. I was concerned about age group because it reads as ' 18 - 24' but there are only three categories so these age ranges can easily act as categorical variables instead of a quantitative age. There are no missing values that need to be handled.
+
+Sales per Month
+
+```{r}
+fashion_data |>
+  group_by(year_of_sale, month_of_sale) |>
+  summarise(
+    avg_sales = mean(sales_count, na.rm = TRUE),
+    .groups = "drop"
+  ) |>
+  ggplot(aes(
+    x = factor(month_of_sale, levels = 1:12, labels = month.abb),
+    y = avg_sales,
+    group = 1
+  )) +
+  geom_line(color = "deeppink4") +
+  geom_point(color = "darkred") +
+  facet_wrap(~ year_of_sale, ncol = 1) +
+  labs(
+    title = "Average Fashion Sales by Month, Faceted by Year",
+    x = "Month",
+    y = "Average Sales Count per Product"
+  ) +
+  theme_minimal()
+```
+
+The data set ranges from 2018 to 2022. I wanted to put the years side by side to see if there were any seasonal trends. For example, I hypothesized that the holidays would have the most purchases. Instead, however it looks like the month of October is more popular for sales. Similarly, between 2018 to 2020, the month of May seems popular as well. Year by year, sales trends seem to change a result. This could be a result of the limited data we have. According to the data set, Zara, the international fast-fashion house is only doing an average of 300 in sales per item, which does not seem correct. My theory is this data set is specific to one store's purchases.
+
+Sales vs. Price
+
+```{r}
+fashion_data|>
+  ggplot(aes(
+    x = price, 
+    y = sales_count)) +
+  geom_point() +
+  geom_smooth(method = lm)
+  labs(
+    title = "Relationship Between Price and Sales",
+    x = "Price",
+    y = "Sales Count"
+  )
+```
+
+I created this graph to see if their was a relationship between price and sale, meaning, if price increased, would the amount of sales it has decrease. I also colored the dots by material to see if there were any materials customers were willing to pay more for. As, you can tell by this scatter plot, Sales, price, and material appear to have no linear relationship.
+
+I was interested in looking at material a different way. So I facet wrapped the categories (types of clothing) by material to see if customers prioritize certain materials, relative to the article clothing. Is a denim pant or a cotton pant more popular?
+
+Material Sales Count by Clothing Category
+
+```{r}
+fashion_data |>
+  group_by(category, material) |>
+  summarise(avg_sales = mean(sales_count), .groups = "drop") |>
+  ggplot(aes(x = reorder(material, avg_sales),
+             y = avg_sales)) +
+  geom_col(fill = "steelblue") +
+  coord_flip() +
+  facet_wrap(~ category, scales = "free_y") +
+  labs(
+    title = "Average Sales by Material within Each Category",
+    x = "Material",
+    y = "Average Sales Count"
+  ) +
+  theme_minimal()
+```
+
+I took the averages from all categories to see if there were any overall trends worthy of noting.
+
+Material Sales Count
+
+```{r}
+fashion_data |>
+  group_by(material) |>
+  summarise(avg_sales = mean(sales_count)) |>
+  ggplot(aes(x = reorder(material, avg_sales),
+             y = avg_sales)) +
+  geom_col(fill = "darkblue") +
+  coord_flip() +
+  labs(
+    title = "Average Sales by Product Category",
+    x = "Category",
+    y = "Average Sales Count"
+  ) +
+  theme_minimal()
+```
+
+Denim is the most poular material, by sales count and cotton blend is the least. Though there is a most popular and least, they really are not very distict. The materials by sales count are distributed fairly evenly. This means that there is no material overall material being favored by customers.
+
+Looking at the break down of material sales count of clothing category, their is a more apparent distribution. Wool shorts have a high sales count but wool shoes do not.
